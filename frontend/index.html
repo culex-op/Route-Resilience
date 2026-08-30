@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Route Resilience dashboard for road extraction, graph criticality, and stress testing."
+    />
+    <title>Route Resilience</title>
+    <link rel="stylesheet" href="/styles.css?v=20260724b" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">RR</div>
+        <div>
+          <h1>Route Resilience</h1>
+          <p>Occlusion-robust road extraction and graph-theoretic criticality analysis</p>
+        </div>
+      </div>
+
+      <nav class="tabs" aria-label="Primary views">
+        <button class="tab active" data-view="dashboard">Operations</button>
+        <button class="tab" data-view="pipeline">Pipeline</button>
+        <button class="tab" data-view="model">Model</button>
+      </nav>
+
+      <div class="status-pill" id="apiStatus">
+        <span class="status-dot"></span>
+        <span>Connecting</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="view active" id="dashboard" aria-labelledby="dashboardTitle">
+        <div class="workspace">
+          <aside class="panel controls" aria-label="Simulation controls">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Simulation</p>
+                <h2 id="dashboardTitle">Network Stress Lab</h2>
+              </div>
+              <button class="icon-button" id="refreshGraph" title="Refresh graph data">Refresh</button>
+            </div>
+
+            <label class="field">
+              <span>Scenario</span>
+              <select id="scenarioSelect">
+                <option value="manual">Manual closures</option>
+                <option value="accident">Major intersection accident</option>
+                <option value="flood">Localized urban flooding</option>
+                <option value="construction">Planned corridor work</option>
+              </select>
+            </label>
+
+            <div class="button-row">
+              <button class="primary" id="applyScenario">Apply</button>
+              <button class="ghost" id="resetDisabled">Reset</button>
+            </div>
+
+            <label class="field">
+              <span>Source node</span>
+              <select id="sourceSelect"></select>
+            </label>
+
+            <label class="field">
+              <span>Target node</span>
+              <select id="targetSelect"></select>
+            </label>
+
+            <label class="field">
+              <span>Average speed</span>
+              <div class="inline-input">
+                <input id="speedInput" type="number" min="5" max="90" value="30" />
+                <span>km/h</span>
+              </div>
+            </label>
+
+            <label class="field">
+              <span>Criticality threshold</span>
+              <input id="riskThreshold" type="range" min="0" max="1" step="0.05" value="0.15" />
+            </label>
+
+            <label class="toggle-row">
+              <input id="clickDisable" type="checkbox" checked />
+              <span>Node click closure</span>
+            </label>
+
+            <div class="section-block">
+              <div class="section-title">Disabled nodes</div>
+              <div class="chip-list" id="disabledList"></div>
+            </div>
+          </aside>
+
+          <section class="map-panel" aria-label="Road graph canvas">
+            <div class="map-toolbar">
+              <div class="segmented">
+                <button class="active" id="toggleSatellite" aria-pressed="true">Satellite</button>
+                <button class="active" id="toggleRoads" aria-pressed="true">Roads</button>
+                <button class="active" id="toggleRoute" aria-pressed="true">Route</button>
+              </div>
+              <div class="map-readout" id="mapReadout">Loading graph</div>
+            </div>
+
+            <div class="canvas-shell">
+              <canvas id="networkCanvas" aria-label="Interactive route resilience map"></canvas>
+              <div id="nodeTooltip" class="node-tooltip" hidden></div>
+            </div>
+
+            <div class="legend" aria-label="Criticality legend">
+              <span><i class="legend-low"></i> Low</span>
+              <span><i class="legend-medium"></i> Watch</span>
+              <span><i class="legend-high"></i> Critical</span>
+              <span><i class="legend-route"></i> Active route</span>
+            </div>
+          </section>
+
+          <aside class="panel insights" aria-label="Network insights">
+            <div class="panel-heading compact">
+              <div>
+                <p class="eyebrow">Resilience</p>
+                <h2>Impact</h2>
+              </div>
+              <span class="scenario-state" id="scenarioState">Stable</span>
+            </div>
+
+            <div class="metric-grid">
+              <div class="metric-card">
+                <span>Resilience Index</span>
+                <strong id="resilienceValue">-</strong>
+              </div>
+              <div class="metric-card">
+                <span>Efficiency</span>
+                <strong id="efficiencyValue">-</strong>
+              </div>
+              <div class="metric-card">
+                <span>Largest Component</span>
+                <strong id="componentValue">-</strong>
+              </div>
+              <div class="metric-card">
+                <span>Travel Delta</span>
+                <strong id="travelDeltaValue">-</strong>
+              </div>
+            </div>
+
+            <div class="route-summary" id="routeSummary"></div>
+
+            <div class="section-block">
+              <div class="section-title">Critical nodes</div>
+              <ol class="bottleneck-list" id="topBottlenecks"></ol>
+            </div>
+
+            <div class="section-block">
+              <div class="chart-head">
+                <div class="section-title">Stress curve</div>
+                <button class="ghost small" id="runStress">Run</button>
+              </div>
+              <canvas id="stressCanvas" class="stress-chart" aria-label="Stress test curve"></canvas>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="view" id="pipeline" aria-labelledby="pipelineTitle">
+        <div class="pipeline-grid">
+          <section class="panel imagery-panel">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Satellite Tile</p>
+                <h2 id="pipelineTitle">Extraction Pipeline</h2>
+              </div>
+            </div>
+
+            <div class="imagery-stack">
+              <img id="satelliteLayer" alt="Satellite tile" />
+              <img id="maskLayer" alt="Road mask overlay" />
+              <img id="occludedLayer" alt="Occluded road mask overlay" />
+              <img id="healedLayer" alt="Healed skeleton overlay" />
+            </div>
+
+            <div class="slider-grid">
+              <label>
+                <span>Mask</span>
+                <input id="maskOpacity" type="range" min="0" max="1" step="0.05" value="0.65" />
+              </label>
+              <label>
+                <span>Occlusion</span>
+                <input id="occlusionOpacity" type="range" min="0" max="1" step="0.05" value="0.2" />
+              </label>
+              <label>
+                <span>Healed graph</span>
+                <input id="healedOpacity" type="range" min="0" max="1" step="0.05" value="0.85" />
+              </label>
+            </div>
+          </section>
+
+          <section class="phase-list" id="phaseList"></section>
+        </div>
+      </section>
+
+      <section class="view" id="model" aria-labelledby="modelTitle">
+        <div class="model-layout">
+          <section class="panel model-panel">
+            <p class="eyebrow">Architecture</p>
+            <h2 id="modelTitle">Attention + ASPP U-Net</h2>
+            <div class="architecture-flow">
+              <div>4-band tile</div>
+              <div>Encoder</div>
+              <div>ASPP context</div>
+              <div>Spatial attention skips</div>
+              <div>Decoder</div>
+              <div>Road mask</div>
+              <div>Skeleton</div>
+              <div>Graph</div>
+            </div>
+          </section>
+
+          <section class="panel metrics-panel">
+            <p class="eyebrow">Evaluation</p>
+            <h2>Core Metrics</h2>
+            <div id="metricList" class="metric-list"></div>
+          </section>
+
+          <section class="panel deploy-panel">
+            <p class="eyebrow">Runtime</p>
+            <h2>Deployment Shape</h2>
+            <div class="deploy-grid">
+              <div>
+                <span>Backend</span>
+                <strong>Python API</strong>
+              </div>
+              <div>
+                <span>Frontend</span>
+                <strong>Static SPA</strong>
+              </div>
+              <div>
+                <span>Graph</span>
+                <strong id="deployGraphStat">-</strong>
+              </div>
+              <div>
+                <span>Stress Test</span>
+                <strong>Weighted shortest paths</strong>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" hidden></div>
+    <script src="/app.js?v=20260724b" type="module"></script>
+  </body>
+</html>

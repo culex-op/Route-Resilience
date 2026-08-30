@@ -1,0 +1,9 @@
+{
+  "image": "dataset/train/images/patch_0_0.tif",
+  "mask": "dataset/train/masks/patch_0_0.tif",
+  "width": 512,
+  "height": 512,
+  "roadPixels": 8435,
+  "skeletonPixels": 5564,
+  "occludedRoadPixels": 7476
+}

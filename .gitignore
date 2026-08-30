@@ -1,0 +1,11 @@
+.DS_Store
+.venv/
+__pycache__/
+*.pyc
+tmp/
+.pytest_cache/
+.coverage
+node_modules/
+dist/
+dataset/
+data/
